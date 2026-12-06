@@ -8,7 +8,7 @@ version = "0.2.0"
 description = "Personal financial management -- Plaid transactions + spending characterization"
 requires-python = ">=3.11"
 dependencies = [
-    "plaid-python>=20.1.0",
+    "plaid-python>=20.1.0,<48",  # 48.0 removed plaid.model; see README
     "typer>=0.12.0",
     "flask>=3.0.0",
     "pydantic-settings>=2.3.0",

@@ -31,6 +31,12 @@ equity, and pushes analysis to Google Sheets.
 - A [Plaid developer account](https://dashboard.plaid.com/signup) (free Trial tier for production)
 - `pip` or `uv`
 
+> **plaid-python version**: fintrack is pinned to `plaid-python<48`. Release 48.0.0
+> restructured the SDK and removed the `plaid.model` module that `fintrack/sync.py`
+> and `fintrack/plaid_client.py` import, so a fresh install on 48+ fails with
+> `ModuleNotFoundError: No module named 'plaid.model'`. Lift the pin only after
+> migrating those imports to the new SDK layout.
+
 For Google Sheets: a Google Cloud project with a service account and the Sheets API enabled.
 For push alerts: the [ntfy app](https://ntfy.sh) on your phone (free, no account needed).
 For forecasting: `pip install "fintrack[forecast]"` (requires a C++ compiler for Stan).
