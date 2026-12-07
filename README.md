@@ -381,6 +381,22 @@ NTFY_TOPIC=fintrack-abc123
 
 Run `fintrack check` to verify alerts are delivered. No account or API key needed.
 
+### Troubleshooting: `certificate has expired`
+
+If `logs/daily.log` shows `ntfy.sh delivery failed: ... CERTIFICATE_VERIFY_FAILED
+... certificate has expired`, your Python is checking ntfy.sh against an outdated
+certificate store. fintrack verifies the connection with the
+[certifi](https://pypi.org/project/certifi/) CA bundle (a required dependency),
+so reinstall to pick it up, and update it if the error comes back later:
+
+```bash
+pip install -e .            # installs certifi if it is missing
+pip install -U certifi      # refresh the CA bundle
+```
+
+Certificate checks are never turned off. Alerts that fail to send are still
+written to `alerts.log`.
+
 ---
 
 ## Recurring Expenses
