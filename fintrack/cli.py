@@ -1076,6 +1076,7 @@ def check(
             spending_spike_pct=s.spending_spike_pct,
             upcoming_days=s.recurring_upcoming_days,
             missing_grace_days=s.recurring_missing_grace_days,
+            budget_pacing=s.budget_pacing,
         )
 
         if not alerts:
