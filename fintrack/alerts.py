@@ -18,6 +18,7 @@ the ntfy app on your phone, set NTFY_TOPIC in .env. No account needed.
 """
 
 import sqlite3
+import ssl
 import urllib.request
 import urllib.error
 from datetime import date, datetime, timedelta, timezone
@@ -25,6 +26,23 @@ from pathlib import Path
 
 
 _LOG_FILE = Path("alerts.log")
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """
+    Build the TLS context used for ntfy.sh delivery.
+
+    Uses certifi's CA bundle when it is installed. Python's default context on
+    Windows reads the OS certificate store, which can hold stale roots and
+    fail with "certificate has expired" even though the server's chain is
+    valid. certifi ships an up-to-date Mozilla bundle, so verification keeps
+    working without touching the OS store. Verification is never disabled.
+    """
+    try:
+        import certifi
+    except ImportError:
+        return ssl.create_default_context()
+    return ssl.create_default_context(cafile=certifi.where())
 
 # ntfy priority strings
 P_INFO    = "low"
@@ -78,7 +96,7 @@ def send_alert(
 
     try:
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=10):
+        with urllib.request.urlopen(req, timeout=10, context=_ssl_context()):
             delivered = True
         if conn is not None:
             conn.execute(
