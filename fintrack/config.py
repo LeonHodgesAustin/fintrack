@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     large_transaction_threshold: float = 500.0
     large_transaction_lookback_days: int = 1
     spending_spike_pct: float = 50.0
+    # Daily month-to-date pace against `fintrack target` budgets (one alert)
+    budget_pacing: bool = True
     forecast_anomaly_sigma: float = 2.0
 
     # Recurring expense detection thresholds

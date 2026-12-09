@@ -16,7 +16,7 @@ equity, and pushes analysis to Google Sheets.
 - **Net cashflow view**: income vs expenses with internal transfer detection
 - **Google Sheets push**: Summary, Trends (cross-section heatmap), Cashflow, Transactions tabs
 - **Recurring expense detection**: auto-detect + manual list, with exclude list for false positives
-- **ntfy.sh push alerts**: large transactions, spending spikes, upcoming/missing charges, auth errors
+- **ntfy.sh push alerts**: large transactions, spending spikes, upcoming/missing charges, auth errors, daily budget pacing
 - **Balance snapshot history**: one row per account per sync stored in `balance_snapshots`; `net_worth_snapshots` view aggregates into hourly time-series data points
 - **Net worth tracking**: mortgage/auto loan amortization, vehicle depreciation, RSU vesting, ESPP
 - **Prophet forecasts**: monthly category-level predictions with uncertainty intervals (optional dep)
@@ -229,6 +229,29 @@ Alert types checked:
 - Month-over-month spending spikes (above `SPENDING_SPIKE_PCT`)
 - Upcoming recurring charges (due within `RECURRING_UPCOMING_DAYS` days)
 - Missing expected recurring charges (overdue by `RECURRING_MISSING_GRACE_DAYS`)
+- Budget pacing (one summary per run; turn off with `BUDGET_PACING=false`)
+
+#### Budget pacing
+
+When any `fintrack target` budgets are set, every `fintrack check` adds one
+alert that compares this month's posted spending against each target:
+
+```
+Budget: ENTERTAINMENT over target
+Day 17 of 30 (13 left)
+ENTERTAINMENT: $233 of $100 (233%), OVER by $133. Top: Twitch $108 (8x), K1 Speed $89 (1x)
+FOOD_AND_DRINK: $584 of $1,000 (58%), on pace for $1,031. $32/day left. Top: DoorDash $389 (7x), Harris Teeter $115 (2x)
+```
+
+- **Over target** (spent more than the target): urgent priority.
+- **On pace to go over** (month-end projection at the current daily rate
+  exceeds the target): warning priority.
+- **On track**: low priority, so the daily summary arrives quietly.
+
+Categories that are over or on pace to go over list their top two merchants
+this month. Pending transactions are left out, and manual category overrides
+count. Because `scripts/daily.bat` runs `fintrack check` after every sync, the
+7 AM scheduled task delivers this summary to your phone each morning.
 
 ### Forecasting (requires prophet)
 

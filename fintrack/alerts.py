@@ -311,6 +311,105 @@ def check_auth_errors(conn: sqlite3.Connection) -> list[dict]:
     return alerts
 
 
+def check_budget_pacing(
+    conn: sqlite3.Connection,
+    today: date | None = None,
+    top_merchants: int = 2,
+) -> list[dict]:
+    """
+    One daily summary of month-to-date spend against every row in
+    budget_targets (set with `fintrack target set`).
+
+    For each target category it reports spend so far, the month-end
+    projection at the current daily pace, and how much per day is left to
+    stay under. Categories already over, or projected to go over, also name
+    their top merchants this month. Priority follows the worst category:
+    urgent if any is already over, warning if any is projected over, info
+    when all are on track. Returns [] when no targets are set.
+
+    Uses the same rules as monthly_summary: posted (non-pending) spending
+    only, with manual category overrides already applied at sync time.
+    """
+    import calendar
+    from .db import get_budget_targets
+    from .reports import monthly_summary
+
+    targets = get_budget_targets(conn)
+    if not targets:
+        return []
+
+    today = today or date.today()
+    days_in_month = calendar.monthrange(today.year, today.month)[1]
+    day = today.day
+    days_left = days_in_month - day
+    month_start = today.replace(day=1).isoformat()
+    tomorrow = (today + timedelta(days=1)).isoformat()
+
+    spend = {r["category"]: r["total_amount"]
+             for r in monthly_summary(conn, today.year, today.month)}
+
+    def merchants_for(category: str) -> str:
+        rows = conn.execute(
+            """
+            SELECT COALESCE(merchant_name, raw_name, 'Unknown') AS merchant,
+                   COUNT(*) AS n, SUM(amount) AS total
+            FROM transactions
+            WHERE category_primary = ? AND date >= ? AND date < ?
+              AND amount > 0 AND pending = 0
+            GROUP BY merchant ORDER BY total DESC LIMIT ?
+            """,
+            (category, month_start, tomorrow, top_merchants),
+        ).fetchall()
+        return ", ".join(f"{r['merchant']} ${r['total']:,.0f} ({r['n']}x)" for r in rows)
+
+    lines = []
+    worst = 0  # 0 on track, 1 projected over, 2 already over
+    data = []
+    for cat, info in sorted(targets.items()):
+        target = info["target_amount"]
+        spent = spend.get(cat, 0.0)
+        projected = spent / day * days_in_month
+        remaining = target - spent
+        pct = spent / target * 100 if target else 0.0
+
+        if spent > target:
+            status, level = f"OVER by ${spent - target:,.0f}", 2
+        elif projected > target:
+            status, level = f"on pace for ${projected:,.0f}", 1
+        else:
+            status, level = "on track", 0
+        worst = max(worst, level)
+
+        line = f"{cat}: ${spent:,.0f} of ${target:,.0f} ({pct:.0f}%), {status}"
+        if level < 2 and days_left > 0:
+            line += f". ${remaining / days_left:,.0f}/day left"
+        if level > 0 and top_merchants > 0:
+            top = merchants_for(cat)
+            if top:
+                line += f". Top: {top}"
+        lines.append(line)
+        data.append({"category": cat, "target": target, "spent": spent,
+                     "projected": projected, "status_level": level})
+
+    over = [d["category"] for d in data if d["status_level"] == 2]
+    pacing = [d["category"] for d in data if d["status_level"] == 1]
+    if over:
+        title = f"Budget: {', '.join(over)} over target"
+    elif pacing:
+        title = f"Budget: {', '.join(pacing)} on pace to go over"
+    else:
+        title = "Budget: all targets on track"
+
+    header = f"Day {day} of {days_in_month} ({days_left} left)"
+    return [{
+        "title":    title,
+        "body":     header + "\n" + "\n".join(lines),
+        "priority": (P_INFO, P_WARNING, P_URGENT)[worst],
+        "type":     "budget_pacing",
+        "data":     {"day": day, "days_in_month": days_in_month, "categories": data},
+    }]
+
+
 def run_all_checks(
     conn: sqlite3.Connection,
     recurring_charges: list,
@@ -319,6 +418,7 @@ def run_all_checks(
     spending_spike_pct: float = 50.0,
     upcoming_days: int = 7,
     missing_grace_days: int = 5,
+    budget_pacing: bool = True,
 ) -> list[dict]:
     """Run all alert checks and return the combined list."""
     alerts = []
@@ -327,4 +427,6 @@ def run_all_checks(
     alerts.extend(check_spending_spikes(conn, spending_spike_pct))
     alerts.extend(check_upcoming_recurring(recurring_charges, upcoming_days))
     alerts.extend(check_missing_recurring(recurring_charges, conn, missing_grace_days))
+    if budget_pacing:
+        alerts.extend(check_budget_pacing(conn))
     return alerts
